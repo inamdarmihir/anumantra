@@ -1,13 +1,14 @@
 {% extends "base.html" %}{% block body %}
 <h1>Review queue</h1>
 {% for d in drafts %}<div class="card">
-<b>#{{ d.issue_id }} {{ d.title }}</b>{% if d.confidence is not none and d.confidence < 0.6 %} <span class="warn">AI unsure of category - check before sending</span>{% endif %} ({{ d.area }}) → {{ json.loads(d.to_json)|join(', ') or 'NO EMAIL ON FILE' }}
+<b>#{{ d.issue_id }} {{ d.title }}</b>{% if d.confidence is not none and d.confidence < 0.6 %} <span class="warn">AI unsure of category - check before sending</span>{% endif %} ({{ d.area }}) → {{ json.loads(d.to_json)|join(', ') or 'NO EMAIL ON FILE' }}<br><span class="meta">cc: {{ json.loads(d.cc_json)|join(', ') or 'none' }}</span>
 <form method="post" action="/admin/petition/{{ d.id }}/send">
 <input name="subject" value="{{ d.subject }}"><textarea name="body" rows="12">{{ d.body }}</textarea>
 <button>Approve &amp; send</button></form></div>
 {% else %}<p>No drafts waiting.</p>{% endfor %}
-<h2>Unanswered 15+ days</h2>
-{% for o in overdue %}<div class="card">#{{ o.id }} {{ o.title }}
+<h2>Past their deadline</h2>
+<p class="meta">Deadline depends on severity (5 = 2 days ... 1 = 21 days). <code>python -m app.escalate</code> from cron drafts these automatically.</p>
+{% for o in overdue %}<div class="card">#{{ o.id }} {{ o.title }} <span class="meta">waiting {{ o.waiting }}d, deadline {{ o.sla }}d</span>
 <form method="post" action="/admin/issue/{{ o.id }}/escalate" style="display:inline"><button>Escalate</button></form>
 <form method="post" action="/admin/issue/{{ o.id }}/resolve" style="display:inline"><button>Mark resolved</button></form></div>
 {% else %}<p>None.</p>{% endfor %}

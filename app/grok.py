@@ -75,30 +75,33 @@ def triage(title: str, description: str, area: str, image: tuple[str, str] | Non
         return _keyword_triage(text)
 
 
-def draft_petition(issue: dict, stage_parties: list[dict], prior_attempts: list[dict]) -> dict:
+def draft_petition(issue: dict, stage_parties: list[dict], prior_attempts: list[dict],
+                   cc_parties: list[dict] | None = None, sla_days: int = 15) -> dict:
     """Draft subject + body for one escalation stage. Tone hardens as stages escalate."""
     addressee = ", ".join(f"{p['title']} ({p['name']})" for p in stage_parties)
+    cc_line = ", ".join(f"{p['title']} ({p['name']})" for p in cc_parties or [])
     if not llm.available():
-        return _template(issue, addressee, prior_attempts)
+        return _template(issue, addressee, prior_attempts, cc_line, sla_days)
     try:
         result = llm.chat_json([
             {"role": "system", "content": SYSTEM},
             {"role": "user", "content": json.dumps({
                 "task": "Draft a petition email. Under 250 words, plain text, numbered requests, "
-                        "ask for a written action-taken reply within 15 days. If prior_attempts is "
+                        f"ask for a written action-taken reply within {sla_days} days and say the offices in cc_offices are copied. If prior_attempts is "
                         "non-empty, reference them with dates and escalate the tone (still courteous).",
                 "issue": {k: issue[k] for k in ("title", "description", "area", "category", "severity", "summary")},
                 "address_to": addressee,
+                "cc_offices": cc_line,
                 "prior_attempts": prior_attempts,
                 "output": {"subject": "string", "body": "string, ends with 'Regards,' and nothing after"},
             })},
         ])
         return {"subject": result["subject"], "body": result["body"]}
     except (httpx.HTTPError, ValueError, KeyError, RuntimeError):
-        return _template(issue, addressee, prior_attempts)
+        return _template(issue, addressee, prior_attempts, cc_line, sla_days)
 
 
-def _template(issue: dict, addressee: str, prior: list[dict]) -> dict:
+def _template(issue: dict, addressee: str, prior: list[dict], cc_line: str = "", sla_days: int = 15) -> dict:
     follow = ""
     if prior:
         lines = "\n".join(f"- {p['sent_at'][:10]} to {p['to']}" for p in prior)
@@ -106,11 +109,11 @@ def _template(issue: dict, addressee: str, prior: list[dict]) -> dict:
     return {
         "subject": f"[Petition] {issue['title']} - {issue['area']}, Pune",
         "body": (
-            f"To: {addressee}\n\n"
+            f"To: {addressee}\n" + (f"Copied to: {cc_line}\n" if cc_line else "") + "\n"
             f"I am writing about an environmental issue in {issue['area']}, Pune.\n\n"
             f"{issue['summary'] or issue['description']}\n{follow}\n"
             "I request that you:\n1. Inspect the site and confirm in writing.\n"
             "2. Take corrective action under the applicable law.\n"
-            "3. Send an action-taken reply within 15 days.\n\nRegards,"
+            f"3. Send an action-taken reply within {sla_days} days.\n\nRegards,"
         ),
     }

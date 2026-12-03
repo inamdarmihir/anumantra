@@ -8,6 +8,7 @@
 <label>Your name<input name="reporter_name" required></label>
 <label>Your email (kept private; used as reply-to so authorities answer you)<input name="reporter_email" type="email" required></label>
 <label><input type="checkbox" name="show_name" value="true" style="width:auto"> Show my name publicly</label>
+<label><input type="checkbox" name="auto_escalate" value="true" style="width:auto"> If there is no action by the deadline, escalate to the next authority for me and copy everyone involved</label>
 <button>Submit</button></form>
 <p class="meta">AI triages your report and drafts a petition. A reviewer approves it before anything is emailed.</p>
 {% endblock %}

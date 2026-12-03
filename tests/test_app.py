@@ -132,3 +132,94 @@ def test_photos_not_sent_without_opt_in(monkeypatch):
     assert llm.photos_allowed()
     monkeypatch.setenv("LLM_PROVIDERS", "groq"); monkeypatch.setenv("GROQ_API_KEY", "k"); monkeypatch.setenv("GROQ_MODEL", "m")
     assert not llm.photos_allowed()  # groq preset has no vision
+
+
+# ---- escalation ----
+def _dir(monkeypatch):
+    import app.directory as d
+    rows = [
+        {"id": "dept", "level": "department", "name": "SWM", "title": "HoD", "department": "PMC",
+         "email": "swm@example.gov", "source_url": "", "verified": "true", "topics": "burning"},
+        {"id": "reg", "level": "regulator", "name": "MPCB", "title": "RO", "department": "MPCB",
+         "email": "ro@example.gov", "source_url": "", "verified": "true", "topics": "burning"},
+        {"id": "exe", "level": "executive", "name": "Commissioner", "title": "Commissioner", "department": "PMC",
+         "email": "comm@example.gov", "source_url": "", "verified": "true", "topics": "all"},
+        {"id": "ngt", "level": "legal", "name": "NGT", "title": "Registrar", "department": "NGT",
+         "email": "ngt@example.gov", "source_url": "", "verified": "true", "topics": "all"}]
+    monkeypatch.setattr(d, "authorities", lambda: rows)
+
+
+def _file_and_send_first(client, severity=3, auto="true"):
+    from app import db
+    client.post("/report", data={**FORM, "auto_escalate": auto})
+    with db.connect() as conn:
+        conn.execute("UPDATE issues SET severity=? WHERE id=1", (severity,))
+    client.get("/admin?token=secret")
+    # stage 0 is the ward office (no email on file), so start from the department
+    client.post("/admin/issue/1/escalate")
+    assert client.post("/admin/petition/2/send", data={"subject": "s", "body": "b"}, follow_redirects=False).status_code == 303
+
+
+def _age_petitions(days):
+    from datetime import datetime, timedelta, timezone
+    from app import db
+    old = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+    with db.connect() as conn:
+        conn.execute("UPDATE petitions SET sent_at=? WHERE state='sent'", (old,))
+
+
+def test_not_escalated_before_deadline_but_after(client, monkeypatch):
+    from app import escalation
+    _dir(monkeypatch)
+    _file_and_send_first(client, severity=3)
+    _age_petitions(9)
+    assert escalation.run(auto_send=False) == []            # severity 3 waits 10 days
+    _age_petitions(10)
+    assert "escalation drafted for regulator" in escalation.run(auto_send=False)[0]
+    assert escalation.run(auto_send=False) == []            # idempotent: draft already waiting
+
+
+def test_urgent_issue_escalates_sooner_and_copies_everyone(client, monkeypatch):
+    import json
+    from app import db, escalation
+    _dir(monkeypatch)
+    _file_and_send_first(client, severity=5)
+    _age_petitions(2)                                       # severity 5 waits only 2 days
+    assert escalation.run(auto_send=False)
+    with db.connect() as conn:
+        p = conn.execute("SELECT * FROM petitions WHERE state='draft'").fetchone()
+    assert json.loads(p["to_json"]) == ["ro@example.gov"]
+    assert "swm@example.gov" in json.loads(p["cc_json"])     # earlier stage stays in the loop
+    assert "comm@example.gov" in json.loads(p["cc_json"])    # severe issues copy the commissioner
+    assert "Copied to" in p["body"]
+
+
+def test_auto_send_only_with_citizen_consent(client, monkeypatch):
+    from app import db, escalation
+    _dir(monkeypatch)
+    _file_and_send_first(client, severity=5, auto="true")
+    _age_petitions(3)
+    assert "and sent" in escalation.run(auto_send=True)[0]
+    with db.connect() as conn:
+        assert conn.execute("SELECT COUNT(*) c FROM petitions WHERE state='sent'").fetchone()["c"] == 2
+
+
+def test_no_consent_means_draft_only(client, monkeypatch):
+    from app import escalation
+    _dir(monkeypatch)
+    _file_and_send_first(client, severity=5, auto="")
+    _age_petitions(3)
+    assert "drafted" in escalation.run(auto_send=True)[0]
+
+
+def test_stops_before_legal_stage(client, monkeypatch):
+    from app import db, escalation
+    _dir(monkeypatch)
+    _file_and_send_first(client, severity=5)
+    for _ in range(4):
+        _age_petitions(3)
+        escalation.run(auto_send=True)
+    with db.connect() as conn:
+        kinds = [r["kind"] for r in conn.execute("SELECT kind FROM events")]
+        levels = conn.execute("SELECT COUNT(*) c FROM petitions WHERE state='sent'").fetchone()["c"]
+    assert "ready_for_legal" in kinds and levels == 3        # department, regulator, executive; never auto-NGT

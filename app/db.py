@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS issues (
     reporter_name TEXT NOT NULL,
     reporter_email TEXT NOT NULL,
     show_name INTEGER NOT NULL DEFAULT 0,
+    auto_escalate INTEGER NOT NULL DEFAULT 0,
     category TEXT,
     severity INTEGER,
     confidence REAL,
