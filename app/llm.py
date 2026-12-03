@@ -36,6 +36,13 @@ def active(vision: bool = False) -> list[dict]:
     return out
 
 
+def misconfigured() -> list[str]:
+    """Providers that are listed and have a key but cannot be used (e.g. no model set)."""
+    names = [n.strip() for n in os.environ.get("LLM_PROVIDERS", "grok").split(",") if n.strip()]
+    usable = {p["name"] for p in active()}
+    return [n for n in names if n in PRESETS and os.environ.get(PRESETS[n]["key"]) and n not in usable]
+
+
 def available() -> bool:
     return bool(active())
 

@@ -1,4 +1,5 @@
 import hmac
+import logging
 from contextlib import asynccontextmanager
 import json
 import os
@@ -10,11 +11,15 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import db, directory, escalation, grok, photos
+from . import db, directory, escalation, grok, llm, photos
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db.init_db()
+    for name in llm.misconfigured():
+        logging.warning("LLM provider %s has a key but no model: set %s_MODEL", name, name.upper())
+    if not llm.available():
+        logging.warning("No usable LLM provider; using keyword triage and the fixed email template")
     yield
 
 
