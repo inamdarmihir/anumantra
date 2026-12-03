@@ -223,3 +223,31 @@ def test_stops_before_legal_stage(client, monkeypatch):
         kinds = [r["kind"] for r in conn.execute("SELECT kind FROM events")]
         levels = conn.execute("SELECT COUNT(*) c FROM petitions WHERE state='sent'").fetchone()["c"]
     assert "ready_for_legal" in kinds and levels == 3        # department, regulator, executive; never auto-NGT
+
+
+def test_local_provider_needs_no_key_and_allows_photos(monkeypatch):
+    import httpx
+    from app import llm
+    monkeypatch.setenv("LLM_PROVIDERS", "local")
+    monkeypatch.delenv("LLM_SEND_PHOTOS", raising=False)
+    assert not llm.available() and llm.misconfigured() == ["local"]   # no model yet: visible, not silent
+    monkeypatch.setenv("LOCAL_MODEL", "gemma"); monkeypatch.setenv("LOCAL_VISION", "1")
+    assert llm.available() and llm.photos_allowed()                   # local vision: no opt-in needed
+    seen = {}
+
+    def fake_post(url, **kw):
+        seen.update(url=url, headers=kw["headers"])
+        return httpx.Response(200, request=httpx.Request("POST", url),
+                              json={"choices": [{"message": {"content": '{"ok": true}'}}]})
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    assert llm.chat_json([{"role": "user", "content": "x"}]) == {"ok": True}
+    assert seen["url"].startswith("http://localhost:11434/v1") and "Authorization" not in seen["headers"]
+
+
+def test_photo_opt_in_still_required_when_a_hosted_vision_provider_is_listed(monkeypatch):
+    from app import llm
+    monkeypatch.setenv("LLM_PROVIDERS", "local,gemini")
+    monkeypatch.setenv("LOCAL_MODEL", "gemma"); monkeypatch.setenv("LOCAL_VISION", "1")
+    monkeypatch.setenv("GEMINI_API_KEY", "k"); monkeypatch.delenv("LLM_SEND_PHOTOS", raising=False)
+    assert not llm.photos_allowed()   # gemini is a fallback that would receive the photo
