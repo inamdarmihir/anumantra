@@ -29,7 +29,22 @@ def corporators() -> list[dict]:
     return _read("corporators.csv")
 
 
+@lru_cache
+def channels() -> list[dict]:
+    return _read("channels.csv")
+
+
+def channels_for(authority_id: str) -> list[dict]:
+    out = []
+    for c in channels():
+        if c["authority_id"] != authority_id:
+            continue
+        out.append({**c, "accepts_photo": c["accepts_photo"] == "true", "verified": c["verified"] == "true"})
+    return out
+
+
 def reload() -> None:
+    channels.cache_clear()
     authorities.cache_clear()
     wards.cache_clear()
     corporators.cache_clear()
@@ -72,6 +87,8 @@ def build_chain(area: str, category: str) -> tuple[str | None, list[dict]]:
         topics = a["topics"].split("|")
         if category in topics or (a["level"] in ("executive", "legal") and "all" in topics):
             chain.append({
+                "id": a["id"],
+                "channels": channels_for(a["id"]),
                 "level": a["level"],
                 "name": a["name"],
                 "title": a["title"],

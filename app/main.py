@@ -42,7 +42,7 @@ def make_draft(conn, issue, stage: int) -> int:
     for p in prior:
         p["to"] = ", ".join(json.loads(p.pop("to_json")))
     text = grok.draft_petition(dict(issue), parties, prior)
-    to = [p["email"] for p in parties if p["email"]]
+    to = [p["email"] for p in parties if p["email"] and p["verified"]]  # never email unverified contacts
     cur = conn.execute(
         "INSERT INTO petitions (issue_id, stage, to_json, cc_json, subject, body) VALUES (?,?,?,?,?,?)",
         (issue["id"], stage, json.dumps(to), "[]", text["subject"], text["body"]))

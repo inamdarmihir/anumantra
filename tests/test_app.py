@@ -53,3 +53,21 @@ def test_directory_chain():
     ward, chain = directory.build_chain("Kharadi", "air")
     assert ward == "Nagar Road-Wadgaon Sheri"
     assert chain[0]["level"] == "ward" and chain[-1]["level"] == "legal"
+
+
+def test_unverified_emails_are_never_used(client, monkeypatch):
+    import app.directory as d
+    monkeypatch.setattr(d, "authorities", lambda: [
+        {"id": "x", "level": "department", "name": "SWM", "title": "HoD", "department": "PMC",
+         "email": "guess@example.gov", "source_url": "", "verified": "false", "topics": "burning"}])
+    client.post("/report", data=FORM)
+    client.post("/admin/issue/1/escalate", headers={"cookie": "admin_token=secret"})
+    assert "NO EMAIL ON FILE" in client.get("/admin?token=secret").text
+    assert client.post("/admin/petition/2/send", data={"subject": "s", "body": "b"}).status_code == 400
+
+
+def test_channels_attached_to_chain():
+    from app import directory
+    _, chain = directory.build_chain("Baner", "waste")
+    care = next(p for p in chain if p.get("id") == "pmc-care")
+    assert {c["type"] for c in care["channels"]} >= {"portal", "phone", "whatsapp"}

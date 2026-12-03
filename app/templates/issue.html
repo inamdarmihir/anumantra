@@ -9,7 +9,15 @@
 {% for p in chain %}<div class="card"><b>{{ p.name }}</b> — {{ p.title }}
 <span class="tag">{{ p.level }}</span>
 {% if not p.verified %}<span class="warn">contact unverified</span>{% endif %}
-{% if p.source_url %}<div class="meta"><a href="{{ p.source_url }}">source</a></div>{% endif %}</div>
+{% if p.source_url %}<div class="meta"><a href="{{ p.source_url }}">source</a></div>{% endif %}
+{% for c in p.get("channels", []) %}<div class="meta">
+{{ {"portal":"🌐","phone":"📞","whatsapp":"💬","email":"✉️"}[c.type] }} {{ c.label }}:
+{% if c.type == "portal" %}<a href="{{ c.value }}">{{ c.value }}</a>
+{% elif c.type == "whatsapp" and c.verified %}<a href="https://wa.me/{{ c.value }}?text={{ (issue.title ~ ' - ' ~ issue.area ~ ', Pune. ' ~ issue.summary)|urlencode }}">open chat with details prefilled</a>
+{% else %}{{ c.value }}{% endif %}
+{% if not c.verified %}<span class="warn">unverified</span>{% endif %}
+{% if not c.accepts_photo %}<span class="meta">(no photo upload)</span>{% endif %}
+{% if c.note %}<span class="meta"> · {{ c.note }}</span>{% endif %}</div>{% endfor %}</div>
 {% else %}<p>No ward match for this area yet; add it to data/wards.csv.</p>{% endfor %}
 {% if sent %}<h2>Petitions sent</h2>{% for s in sent %}<div class="card">
 <div class="meta">{{ s.sent_at[:10] }} → {{ json.loads(s.to_json)|join(', ') }}</div>
