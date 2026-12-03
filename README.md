@@ -46,3 +46,6 @@ Run `python -m app.escalate` from cron (hourly is fine; it is idempotent).
 ## Roadmap
 Photo upload, WhatsApp intake, auto-draft escalations at 15 days (cron), RTI draft generator,
 email-reply ingestion, ward-level scorecards (response time, resolution rate).
+
+## Cloudflare version
+`worker/` is a free-plan port (Workers + D1 + R2 + Workers AI). See `worker/README.md`.

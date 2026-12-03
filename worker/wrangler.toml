@@ -1,0 +1,26 @@
+name = "anumantra"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+
+# Create with: npx wrangler d1 create anumantra   (paste the id below)
+[[d1_databases]]
+binding = "DB"
+database_name = "anumantra"
+database_id = "REPLACE_WITH_ID_FROM_d1_create"
+
+# Create with: npx wrangler r2 bucket create anumantra-photos
+[[r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "anumantra-photos"
+
+[ai]
+binding = "AI"
+
+# Hourly escalation check (free plan allows 5 cron triggers)
+[triggers]
+crons = ["0 * * * *"]
+
+[vars]
+# Model names change; Cloudflare retired many on 2026-11-20. Check developers.cloudflare.com/workers-ai/models
+AI_TEXT_MODEL = "@cf/zai-org/glm-4.7-flash"
+# Set ADMIN_TOKEN as a secret:  npx wrangler secret put ADMIN_TOKEN
