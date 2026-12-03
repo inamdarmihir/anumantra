@@ -1,0 +1,14 @@
+id,level,name,title,department,jurisdiction,email,source_url,verified,topics
+pmc-env,department,Environment Department,Head of Department,Pune Municipal Corporation (PMC),city,,https://pmc.gov.in,false,air|noise|trees|water|general
+pmc-solid-waste,department,Solid Waste Management Department,Head of Department,PMC,city,,https://pmc.gov.in,false,waste|burning|sanitation
+pmc-garden,department,Garden Department,Superintendent,PMC,city,,https://pmc.gov.in,false,trees|greenery
+pmc-drainage,department,Drainage / Sewerage Department,Chief Engineer,PMC,city,,https://pmc.gov.in,false,water|sewage|nala
+pmc-water,department,Water Supply Department,Chief Engineer,PMC,city,,https://pmc.gov.in,false,water
+pmc-roads,department,Road / Projects Department,City Engineer,PMC,city,,https://pmc.gov.in,false,dust|construction|roads
+pmc-commissioner,executive,Municipal Commissioner,Commissioner,PMC,city,,https://pmc.gov.in,false,all
+mpcb-pune,regulator,Maharashtra Pollution Control Board - Regional Office Pune,Regional Officer,MPCB,region,,https://mpcb.gov.in,false,air|noise|water|industry|construction|burning
+pune-rto,regulator,Regional Transport Office Pune,RTO,Transport Dept,city,,https://transport.maharashtra.gov.in,false,vehicle
+pune-police,regulator,Pune Police (noise / burning complaints),Senior Inspector of local station,Police,city,,,false,noise
+collector-pune,executive,District Collector Pune,Collector,Revenue,district,,https://pune.gov.in,false,all
+mah-env-dept,executive,Environment & Climate Change Dept (Maharashtra),Principal Secretary,State,state,,https://mahaenvironment.gov.in,false,all
+ngt-west,legal,National Green Tribunal (Western Zone Bench Pune),Registrar,NGT,zone,,https://greentribunal.gov.in,false,all

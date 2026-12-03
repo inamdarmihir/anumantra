@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block body %}
+<h1>Report an environmental issue</h1>
+<form method="post">
+<label>Title<input name="title" required maxlength="120" placeholder="Garbage burning near Baner lake"></label>
+<label>What is happening? (when, where exactly, how long)<textarea name="description" rows="5" required></textarea></label>
+<label>Area / locality<input name="area" required placeholder="Baner"></label>
+<label>Photo link (optional)<input name="photo_url" type="url"></label>
+<label>Your name<input name="reporter_name" required></label>
+<label>Your email (kept private; used as reply-to so authorities answer you)<input name="reporter_email" type="email" required></label>
+<label><input type="checkbox" name="show_name" value="true" style="width:auto"> Show my name publicly</label>
+<button>Submit</button></form>
+<p class="meta">AI triages your report and drafts a petition. A reviewer approves it before anything is emailed.</p>
+{% endblock %}

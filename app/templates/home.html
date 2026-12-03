@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block body %}
+<h1>Pune environmental issues, in public</h1>
+<p>Every petition, who it was sent to, and how long they've been silent.</p>
+<form method="get" style="display:flex;gap:.5rem">
+<select name="category"><option value="">All categories</option>
+{% for c in categories %}<option {{ 'selected' if c==category }}>{{ c }}</option>{% endfor %}</select>
+<input name="area" placeholder="Area (e.g. Baner)" value="{{ area }}"><button>Filter</button></form>
+{% for i in issues %}<div class="card">
+<a href="/issue/{{ i.id }}"><b>{{ i.title }}</b></a>
+<span class="tag">{{ i.category }}</span> <span class="tag">severity {{ i.severity }}/5</span>
+<span class="tag">{{ i.status|replace('_',' ') }}</span>
+<div class="meta">{{ i.area }}{% if i.waiting_days is not none %} · awaiting reply {{ i.waiting_days }} days{% endif %}</div>
+</div>{% else %}<p>No issues yet. <a href="/report">Report the first.</a></p>{% endfor %}
+{% endblock %}
