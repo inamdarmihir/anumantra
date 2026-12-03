@@ -71,3 +71,33 @@ def test_channels_attached_to_chain():
     _, chain = directory.build_chain("Baner", "waste")
     care = next(p for p in chain if p.get("id") == "pmc-care")
     assert {c["type"] for c in care["channels"]} >= {"portal", "phone", "whatsapp"}
+
+
+def _jpeg_with_gps() -> bytes:
+    import io
+    from PIL import Image
+    img = Image.new("RGB", (64, 64), "gray")
+    exif = Image.Exif()
+    exif[0x8825] = {1: "N", 2: (18.0, 31.0, 0.0)}  # GPS IFD
+    buf = io.BytesIO(); img.save(buf, "JPEG", exif=exif)
+    return buf.getvalue()
+
+
+def test_photo_upload_strips_gps_and_routes(client, tmp_path, monkeypatch):
+    import io
+    from PIL import Image
+    monkeypatch.setattr("app.photos.UPLOAD_DIR", tmp_path)
+    raw = _jpeg_with_gps()
+    assert Image.open(io.BytesIO(raw)).getexif().get_ifd(0x8825)  # sanity: input has GPS
+    data = {**FORM, "title": "Broken footpath", "description": "Footpath slabs broken", "area": "Kothrud"}
+    r = client.post("/report", data=data, files={"photo": ("a.jpg", raw, "image/jpeg")})
+    assert r.status_code == 200 and "<img" in r.text
+    saved = next(tmp_path.glob("*.jpg"))
+    assert not Image.open(saved).getexif().get_ifd(0x8825)
+    assert "Road / Projects Department" in r.text    # footpath -> roads dept
+    assert "Electrical" not in r.text
+
+
+def test_rejects_non_image(client):
+    r = client.post("/report", data=FORM, files={"photo": ("a.jpg", b"not an image", "image/jpeg")})
+    assert r.status_code == 400

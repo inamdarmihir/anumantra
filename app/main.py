@@ -5,11 +5,12 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.staticfiles import StaticFiles
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import db, directory, grok, mailer
+from . import db, directory, grok, mailer, photos
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -18,6 +19,8 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Anumantra - Pune Environmental Accountability", lifespan=lifespan)
+photos.UPLOAD_DIR.mkdir(exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=str(photos.UPLOAD_DIR)), name="uploads")
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
 
@@ -72,21 +75,29 @@ def report_form(request: Request):
 
 
 @app.post("/report")
-def report(title: str = Form(...), description: str = Form(...), area: str = Form(...),
-           photo_url: str = Form(""), reporter_name: str = Form(...), reporter_email: str = Form(...),
+async def report(title: str = Form(...), description: str = Form(...), area: str = Form(...),
+           photo: UploadFile | None = File(None), reporter_name: str = Form(...), reporter_email: str = Form(...),
            show_name: bool = Form(False)):
-    triage = grok.triage(title, description, area)
+    photo_name, image = None, None
+    if photo and photo.filename:
+        try:
+            photo_name, image = photos.process(await photo.read())
+        except photos.BadPhoto as e:
+            raise HTTPException(400, str(e))
+    triage = grok.triage(title, description, area, image)
     ward_office, chain = directory.build_chain(area, triage["category"])
     with db.connect() as conn:
         cur = conn.execute(
-            """INSERT INTO issues (created_at, title, description, area, photo_url, reporter_name,
-               reporter_email, show_name, category, severity, summary, ward_office, chain_json, status)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'pending_review')""",
-            (db.now(), title, description, area, photo_url or None, reporter_name, reporter_email,
-             int(show_name), triage["category"], triage["severity"], triage["summary"], ward_office,
+            """INSERT INTO issues (created_at, title, description, area, photo_path, reporter_name,
+               reporter_email, show_name, category, severity, confidence, summary, ward_office, chain_json, status)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending_review')""",
+            (db.now(), title, description, area, photo_name, reporter_name, reporter_email,
+             int(show_name), triage["category"], triage["severity"], triage["confidence"], triage["summary"], ward_office,
              json.dumps(chain)))
         issue_id = cur.lastrowid
-        db.log_event(conn, issue_id, "filed", "Issue filed and triaged by AI")
+        db.log_event(conn, issue_id, "filed", "Issue filed and triaged by AI" + (" (from photo)" if photo_name else ""))
+        if triage["confidence"] < grok.MIN_CONFIDENCE:
+            db.log_event(conn, issue_id, "needs_review", "AI unsure of category; reviewer must confirm before sending")
         issue = conn.execute("SELECT * FROM issues WHERE id=?", (issue_id,)).fetchone()
         if chain:
             make_draft(conn, issue, 0)
@@ -112,7 +123,7 @@ def issue_page(request: Request, issue_id: int):
 def admin(request: Request, _=Depends(require_admin)):
     with db.connect() as conn:
         drafts = conn.execute(
-            "SELECT p.*, i.title, i.area, i.reporter_email FROM petitions p JOIN issues i ON i.id=p.issue_id "
+            "SELECT p.*, i.title, i.area, i.reporter_email, i.confidence FROM petitions p JOIN issues i ON i.id=p.issue_id "
             "WHERE p.state='draft' ORDER BY p.id").fetchall()
         overdue = conn.execute(
             "SELECT i.id, i.title, i.stage, MAX(p.sent_at) last FROM issues i JOIN petitions p ON p.issue_id=i.id "

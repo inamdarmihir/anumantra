@@ -8,7 +8,10 @@ import os
 
 import httpx
 
-CATEGORIES = ["air", "noise", "water", "sewage", "waste", "burning", "trees", "construction", "other"]
+CATEGORIES = ["air", "noise", "water", "sewage", "waste", "burning", "trees", "construction",
+              "footpath", "road", "streetlight", "other"]
+
+MIN_CONFIDENCE = 0.6  # below this, a human must confirm the category before anything is drafted
 
 LEGAL_CONTEXT = """Relevant Indian law you may cite ONLY when it genuinely applies:
 - Air (Prevention and Control of Pollution) Act, 1981
@@ -30,11 +33,12 @@ def _keyword_triage(text: str) -> dict:
     rules = [
         ("burning", ["burn", "smoke", "fire"]), ("sewage", ["sewage", "drain", "nala", "overflow"]),
         ("waste", ["garbage", "waste", "dump", "trash"]), ("noise", ["noise", "loud", "dj", "speaker"]),
-        ("trees", ["tree", "felling", "cutting"]), ("construction", ["construction", "dust", "debris"]),
+        ("footpath", ["footpath", "pavement", "sidewalk"]), ("road", ["pothole", "road"]),
+        ("streetlight", ["streetlight", "street light"]), ("trees", ["tree", "felling", "cutting"]), ("construction", ["construction", "dust", "debris"]),
         ("water", ["water", "river", "lake", "mula", "mutha"]), ("air", ["air", "pollution", "dust"]),
     ]
     category = next((c for c, kws in rules if any(k in t for k in kws)), "other")
-    return {"category": category, "severity": 3, "summary": text[:200]}
+    return {"category": category, "severity": 3, "summary": text[:200], "confidence": 0.3}
 
 
 def _chat(messages: list[dict]) -> dict:
@@ -54,25 +58,33 @@ def _chat(messages: list[dict]) -> dict:
     return json.loads(resp.json()["choices"][0]["message"]["content"])
 
 
-def triage(title: str, description: str, area: str) -> dict:
-    """Classify the issue: category, severity 1-5, one-paragraph neutral summary."""
+def triage(title: str, description: str, area: str, image: tuple[str, str] | None = None) -> dict:
+    """Classify the issue from text and, if given, a photo (mime, base64).
+
+    Returns category, severity 1-5, summary and confidence 0-1. Without an API key the
+    keyword fallback reports low confidence so a human confirms it.
+    """
     text = f"{title}. {description}"
     if not os.environ.get("XAI_API_KEY"):
         return _keyword_triage(text)
+    prompt = json.dumps({
+        "task": "Classify this report. If a photo is attached, base the category on what it shows "
+                "and say so in the summary. If the photo is not an environmental/civic issue, use 'other' "
+                "with low confidence.",
+        "categories": CATEGORIES,
+        "title": title, "description": description, "area": area,
+        "output": {"category": "one of categories", "severity": "1 (minor) to 5 (health emergency)",
+                   "summary": "neutral 2-sentence summary", "confidence": "0.0 to 1.0, how sure you are"},
+    })
+    content: list[dict] = [{"type": "text", "text": prompt}]
+    if image:
+        content.append({"type": "image_url", "image_url": {"url": f"data:{image[0]};base64,{image[1]}"}})
     try:
-        result = _chat([
-            {"role": "system", "content": SYSTEM},
-            {"role": "user", "content": json.dumps({
-                "task": "Classify this report.",
-                "categories": CATEGORIES,
-                "title": title, "description": description, "area": area,
-                "output": {"category": "one of categories", "severity": "1 (minor) to 5 (health emergency)",
-                           "summary": "neutral 2-sentence summary"},
-            })},
-        ])
+        result = _chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": content}])
         if result.get("category") not in CATEGORIES:
             result["category"] = "other"
         result["severity"] = max(1, min(5, int(result.get("severity", 3))))
+        result["confidence"] = max(0.0, min(1.0, float(result.get("confidence", 0.5))))
         return result
     except (httpx.HTTPError, ValueError, KeyError):
         return _keyword_triage(text)

@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block body %}
 <h1>Review queue</h1>
 {% for d in drafts %}<div class="card">
-<b>#{{ d.issue_id }} {{ d.title }}</b> ({{ d.area }}) → {{ json.loads(d.to_json)|join(', ') or 'NO EMAIL ON FILE' }}
+<b>#{{ d.issue_id }} {{ d.title }}</b>{% if d.confidence is not none and d.confidence < 0.6 %} <span class="warn">AI unsure of category - check before sending</span>{% endif %} ({{ d.area }}) → {{ json.loads(d.to_json)|join(', ') or 'NO EMAIL ON FILE' }}
 <form method="post" action="/admin/petition/{{ d.id }}/send">
 <input name="subject" value="{{ d.subject }}"><textarea name="body" rows="12">{{ d.body }}</textarea>
 <button>Approve &amp; send</button></form></div>

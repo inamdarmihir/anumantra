@@ -4,7 +4,7 @@
 <span class="tag">{{ issue.status|replace('_',' ') }}</span>
 <p class="meta">{{ issue.area }}{% if issue.ward_office %} · Ward office: {{ issue.ward_office }}{% endif %} · reported by {{ reporter }} on {{ issue.created_at[:10] }}</p>
 <p>{{ issue.description }}</p>
-{% if issue.photo_url %}<p><a href="{{ issue.photo_url }}">Photo evidence</a></p>{% endif %}
+{% if issue.photo_path %}<p><img src="/uploads/{{ issue.photo_path }}" alt="Photo evidence" style="max-width:100%;border-radius:8px"></p>{% endif %}
 <h2>Who is accountable</h2>
 {% for p in chain %}<div class="card"><b>{{ p.name }}</b> — {{ p.title }}
 <span class="tag">{{ p.level }}</span>
