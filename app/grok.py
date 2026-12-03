@@ -1,12 +1,13 @@
-"""Grok (xAI) integration: triage an issue and draft the petition email.
+"""Triage an issue and draft the petition email using whichever LLM providers are configured (see llm.py).
 
-xAI exposes an OpenAI-compatible API. Without XAI_API_KEY we fall back to a simple
-keyword heuristic and a fixed template so the app still works end to end offline.
+Without any provider we fall back to a keyword heuristic and a fixed template so the app
+still works end to end offline.
 """
 import json
 import os
 
 import httpx
+from . import llm
 
 CATEGORIES = ["air", "noise", "water", "sewage", "waste", "burning", "trees", "construction",
               "footpath", "road", "streetlight", "other"]
@@ -41,23 +42,6 @@ def _keyword_triage(text: str) -> dict:
     return {"category": category, "severity": 3, "summary": text[:200], "confidence": 0.3}
 
 
-def _chat(messages: list[dict]) -> dict:
-    key = os.environ.get("XAI_API_KEY")
-    resp = httpx.post(
-        "https://api.x.ai/v1/chat/completions",
-        headers={"Authorization": f"Bearer {key}"},
-        json={
-            "model": os.environ.get("XAI_MODEL", "grok-4"),
-            "messages": messages,
-            "response_format": {"type": "json_object"},
-            "temperature": 0.2,
-        },
-        timeout=60,
-    )
-    resp.raise_for_status()
-    return json.loads(resp.json()["choices"][0]["message"]["content"])
-
-
 def triage(title: str, description: str, area: str, image: tuple[str, str] | None = None) -> dict:
     """Classify the issue from text and, if given, a photo (mime, base64).
 
@@ -65,7 +49,7 @@ def triage(title: str, description: str, area: str, image: tuple[str, str] | Non
     keyword fallback reports low confidence so a human confirms it.
     """
     text = f"{title}. {description}"
-    if not os.environ.get("XAI_API_KEY"):
+    if not llm.available():
         return _keyword_triage(text)
     prompt = json.dumps({
         "task": "Classify this report. If a photo is attached, base the category on what it shows "
@@ -77,26 +61,27 @@ def triage(title: str, description: str, area: str, image: tuple[str, str] | Non
                    "summary": "neutral 2-sentence summary", "confidence": "0.0 to 1.0, how sure you are"},
     })
     content: list[dict] = [{"type": "text", "text": prompt}]
-    if image:
+    if image and llm.photos_allowed():
         content.append({"type": "image_url", "image_url": {"url": f"data:{image[0]};base64,{image[1]}"}})
     try:
-        result = _chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": content}])
+        result = llm.chat_json([{"role": "system", "content": SYSTEM}, {"role": "user", "content": content}],
+                               vision=len(content) > 1)
         if result.get("category") not in CATEGORIES:
             result["category"] = "other"
         result["severity"] = max(1, min(5, int(result.get("severity", 3))))
         result["confidence"] = max(0.0, min(1.0, float(result.get("confidence", 0.5))))
         return result
-    except (httpx.HTTPError, ValueError, KeyError):
+    except (httpx.HTTPError, ValueError, KeyError, RuntimeError):
         return _keyword_triage(text)
 
 
 def draft_petition(issue: dict, stage_parties: list[dict], prior_attempts: list[dict]) -> dict:
     """Draft subject + body for one escalation stage. Tone hardens as stages escalate."""
     addressee = ", ".join(f"{p['title']} ({p['name']})" for p in stage_parties)
-    if not os.environ.get("XAI_API_KEY"):
+    if not llm.available():
         return _template(issue, addressee, prior_attempts)
     try:
-        result = _chat([
+        result = llm.chat_json([
             {"role": "system", "content": SYSTEM},
             {"role": "user", "content": json.dumps({
                 "task": "Draft a petition email. Under 250 words, plain text, numbered requests, "
@@ -109,7 +94,7 @@ def draft_petition(issue: dict, stage_parties: list[dict], prior_attempts: list[
             })},
         ])
         return {"subject": result["subject"], "body": result["body"]}
-    except (httpx.HTTPError, ValueError, KeyError):
+    except (httpx.HTTPError, ValueError, KeyError, RuntimeError):
         return _template(issue, addressee, prior_attempts)
 
 

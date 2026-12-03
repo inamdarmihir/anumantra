@@ -7,12 +7,12 @@ thing is tracked publicly with a "days without reply" counter and one-click esca
 
 ## Run
     pip install -r requirements.txt
-    cp .env.example .env   # set XAI_API_KEY, SMTP_*, ADMIN_TOKEN; then `export $(cat .env | xargs)`
+    cp .env.example .env   # set LLM_PROVIDERS + provider keys, SMTP_*, ADMIN_TOKEN; then `export $(cat .env | xargs)`
     uvicorn app.main:app --reload
     open /admin?token=$ADMIN_TOKEN     # review queue
     pytest
 
-Without `XAI_API_KEY` it falls back to keyword triage and a fixed template; without `SMTP_HOST`
+Without any LLM provider key it falls back to keyword triage and a fixed template; without `SMTP_HOST`
 sending is a dry-run that is still logged on the public timeline.
 
 ## Design decisions

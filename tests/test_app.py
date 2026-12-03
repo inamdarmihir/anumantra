@@ -101,3 +101,34 @@ def test_photo_upload_strips_gps_and_routes(client, tmp_path, monkeypatch):
 def test_rejects_non_image(client):
     r = client.post("/report", data=FORM, files={"photo": ("a.jpg", b"not an image", "image/jpeg")})
     assert r.status_code == 400
+
+
+def test_llm_falls_back_across_providers(monkeypatch):
+    import httpx
+    from app import llm
+    monkeypatch.setenv("LLM_PROVIDERS", "groq,gemini")
+    monkeypatch.setenv("GROQ_API_KEY", "k1"); monkeypatch.setenv("GROQ_MODEL", "m")
+    monkeypatch.setenv("GEMINI_API_KEY", "k2")
+    calls = []
+
+    def fake_post(url, **kw):
+        calls.append(url)
+        req = httpx.Request("POST", url)
+        if "groq" in url:
+            return httpx.Response(429, request=req)
+        return httpx.Response(200, request=req, json={"choices": [{"message": {"content": 'ok ```{"a": 1}```'}}]})
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    assert llm.chat_json([{"role": "user", "content": "x"}]) == {"a": 1}
+    assert len(calls) == 2
+
+
+def test_photos_not_sent_without_opt_in(monkeypatch):
+    from app import llm
+    monkeypatch.setenv("LLM_PROVIDERS", "gemini"); monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.delenv("LLM_SEND_PHOTOS", raising=False)
+    assert not llm.photos_allowed()
+    monkeypatch.setenv("LLM_SEND_PHOTOS", "1")
+    assert llm.photos_allowed()
+    monkeypatch.setenv("LLM_PROVIDERS", "groq"); monkeypatch.setenv("GROQ_API_KEY", "k"); monkeypatch.setenv("GROQ_MODEL", "m")
+    assert not llm.photos_allowed()  # groq preset has no vision
